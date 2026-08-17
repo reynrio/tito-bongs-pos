@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tito Bong's POS - Admin Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Supabase CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- PWA Manifest at Service Worker Link -->
+<link rel="manifest" href="manifest.json">
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js')
+      .then(() => console.log('Service Worker Registered Successfully'))
+      .catch((err) => console.log('Service Worker Failed:', err));
+  }
+</script>
+</head>
+<body>
+    <!-- Top Navigation Bar -->
+    <header class="staff-header" style="background-color: #0f172a;">
+        <div class="header-brand">
+            <img src="assets/images/logo.png" alt="Logo" class="brand-logo" onerror="this.src='https://via.placeholder.com/40?text=Admin'">
+            <span>Tito Bong's POS | Admin Management Panel</span>
+        </div>
+        <div class="header-user">
+            <span id="admin-email-display">Admin</span>
+            <button onclick="logoutUser()" class="btn-logout">Logout</button>
+        </div>
+    </header>
+
+    <!-- Admin Main Container -->
+    <div style="padding: 30px; max-width: 1200px; margin: 0 auto;">
+        
+        <!-- SECTION 1: REGISTER NEW STAFF -->
+        <div style="background: white; padding: 25px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px;">
+            <h3 style="margin-bottom: 15px; color: #1e293b;">Register New Cashier / Staff</h3>
+            <form id="register-staff-form" onsubmit="handleRegisterStaff(event)" style="display: flex; gap: 15px; align-items: flex-end;">
+                <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                    <label for="new-staff-email">Staff Email</label>
+                    <input type="email" id="new-staff-email" placeholder="cashier@pos.com" required>
+                </div>
+                <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                    <label for="new-staff-password">Temporary Password</label>
+                    <input type="password" id="new-staff-password" placeholder="At least 6 characters" required>
+                </div>
+                <button type="submit" class="btn-primary" style="height: 45px; width: 200px;">Create Account</button>
+            </form>
+        </div>
+
+        <!-- SECTION 2: SALES REPORT WITH AUTOSUM & AUTO-COLUMN -->
+        <div style="background: white; padding: 25px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h3 style="color: #1e293b;">Sales Report & Summary</h3>
+                <button onclick="loadSalesReport()" class="btn-primary" style="width: auto; padding: 8px 15px; font-size: 14px;">Refresh Report</button>
+            </div>
+
+            <div class="table-container" style="margin-top: 0;">
+                <table class="custom-table sales-table">
+                    <thead>
+                        <tr>
+                            <th>Trans ID</th>
+                            <th>Cashier</th>
+                            <th>Items Ordered</th>
+                            <th>Time</th>
+                            <th style="text-align: right;">Total Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sales-report-tbody">
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: #64748b;">Loading sales records...</td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr style="background-color: #f8fafc; font-weight: bold;">
+                            <td colspan="4" style="padding: 12px 15px; text-align: right; color: #1e293b;">TOTAL SALES (Autosum):</td>
+                            <td id="autosum-total" style="padding: 12px 15px; text-align: right; color: #16a34a; font-size: 16px;">₱0.00</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Admin Logic Script -->
+    <script src="js/db.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            // I-verify kung naka-login ang admin
+            const { data: { user } } = await supabaseClient.auth.getUser();
+            if (user) {
+                document.getElementById('admin-email-display').textContent = user.email;
+            }
+            
+            // I-load ang sales report pagbukas ng dashboard
+            loadSalesReport();
+        });
+
+        // 1. Register Staff Function
+        async function handleRegisterStaff(e) {
+            e.preventDefault();
+            const email = document.getElementById('new-staff-email').value;
+            const password = document.getElementById('new-staff-password').value;
+
+            try {
+                // Gamit ang Supabase Auth para gumawa ng user
+                const { data, error } = await supabaseClient.auth.signUp({
+                    email: email,
+                    password: password
+                });
+
+                if (error) throw error;
+
+                alert("Tagumpay! Na-register na ang bagong cashier account.");
+                document.getElementById('register-staff-form').reset();
+            } catch (err) {
+                alert("Error sa pag-register: " + err.message);
+            }
+        }
+<!-- SECTION: PRODUCT MANAGEMENT (ADD / DELETE) -->
+        <div style="background: white; padding: 25px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 30px;">
+            <h3 style="margin-bottom: 15px; color: #1e293b;">Manage Menu Products</h3>
+            <form id="add-product-form" onsubmit="handleAddProduct(event)" style="display: flex; gap: 15px; align-items: flex-end; margin-bottom: 20px;">
+                <div class="form-group" style="flex: 2; margin-bottom: 0;">
+                    <label for="product-name">Product Name</label>
+                    <input type="text" id="product-name" placeholder="Hal. Coke (Mismo)" required>
+                </div>
+                <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                    <label for="product-price">Price (₱)</label>
+                    <input type="number" step="0.01" id="product-price" placeholder="25.00" required>
+                </div>
+                <button type="submit" class="btn-primary" style="height: 45px; width: 180px;">Add Product</button>
+            </form>
+
+            <div class="table-container" style="margin-top: 0;">
+                <table class="custom-table">
+                    <thead>
+                        <tr>
+                            <th>Product Name</th>
+                            <th>Price</th>
+                            <th style="text-align: center; width: 120px;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-products-tbody">
+                        <tr>
+                            <td colspan="3" style="text-align: center; color: #64748b;">Loading products...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        // 2. Sales Report with Autosum & Auto-Column Function
+        async function loadSalesReport() {
+            const tableBody = document.getElementById('sales-report-tbody');
+            const totalSalesDisplay = document.getElementById('autosum-total');
+
+            const { data: sales, error } = await supabaseClient
+                .from('transactions')
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                console.error("Error sa pagkuha ng report:", error.message);
+                tableBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #ef4444;">Error sa pag-load ng report.</td></tr>`;
+                return;
+            }
+
+            if (!sales || sales.length === 0) {
+                tableBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #64748b;">Wala pang naitalang transaksiyon.</td></tr>`;
+                totalSalesDisplay.textContent = '₱0.00';
+                return;
+            }
+
+            tableBody.innerHTML = '';
+            let grandTotal = 0;
+
+            sales.forEach(trx => {
+                const amount = parseFloat(trx.total_amount) || 0;
+                grandTotal += amount;
+
+                const row = `
+                    <tr>
+                        <td>#${trx.id.toString().slice(0, 8)}</td>
+                        <td>${trx.cashier_email}</td>
+                        <td>${trx.items_summary}</td>
+                        <td>${new Date(trx.created_at).toLocaleString()}</td>
+                        <td style="text-align: right; font-weight: 600;">₱${amount.toFixed(2)}</td>
+                    </tr>
+                `;
+                tableBody.innerHTML += row;
+            });
+
+            // Awtomatikong mag-a-autosum sa ibaba
+            totalSalesDisplay.textContent = `₱${grandTotal.toFixed(2)}`;
+        }
+    </script>
+</body>
+</html>
